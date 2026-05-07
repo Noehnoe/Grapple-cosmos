@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Grapple Cosmos: Purple Reign + Pro Editor</title>
+<style>
+body { margin:0; overflow:hidden; background:#02020a; font-family: 'Segoe UI', sans-serif; }
+canvas { display:block; cursor: crosshair; }
+
+#overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    display: flex; flex-direction: row; align-items: center; justify-content: center;
+    background: radial-gradient(circle, rgba(16,0,43,0.95) 0%, rgba(2,2,10,1) 100%);
+    z-index: 200;
+}
+
+#side-bar {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 80px;
+    background: rgba(0,0,0,0.5); border-right: 1px solid #ff00ff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+
+.menu-title { color: #00ff00; font-size: 50px; font-weight: bold; margin-bottom: 20px; text-shadow: 0 0 15px #00ff00; text-align:center; }
+.menu-group { display: flex; flex-direction: column; gap: 8px; width: 300px; }
+.btn {
+    pointer-events: auto; background: rgba(255,255,255,0.05); border: 1px solid #00ff00;
+    color: white; padding: 10px; border-radius: 5px; cursor: pointer;
+    font-weight: bold; transition: 0.2s; text-align: center;
+}
+.btn:hover { background: #00ff00; color: black; box-shadow: 0 0 10px #00ff00; }
+.btn.sh { border-color: #ff0055; color: #ff0055; }
+.btn.sh:hover { background: #ff0055; color: white; box-shadow: 0 0 15px #ff0055; }
+
+#shop-panel {
+    margin-top: 15px; padding: 15px; background: rgba(0,0,0,0.85); border-radius: 10px;
+    border: 1px solid #00ffff; width: 320px; display: none;
+}
+.shop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
+.color-swatch { width: 35px; height: 35px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+
+#editor-panel {
+    position: fixed; top: 10px; left: 100px; background: rgba(0,0,0,0.9);
+    padding: 15px; border-radius: 10px; border: 1px solid #ff00ff;
+    display: none; z-index: 300; color: white; width: 180px;
+}
+.tool-btn {
+    display: block; width: 100%; margin-bottom: 5px; padding: 5px;
+    background: #111; color: #ff00ff; border: 1px solid #ff00ff; cursor: pointer;
+}
+.tool-btn.active { background: #ff00ff; color: white; }
+
+#ui { position: fixed; top: 15px; left: 15px; color: white; background: rgba(0,0,0,0.85); padding: 15px; border-radius: 8px; pointer-events: none; border-left: 4px solid #00ff00; z-index: 10; display: none; }
+#win-screen { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #00ff00; font-size: 40px; font-weight: bold; text-align: center; background: rgba(0,0,0,0.95); padding: 40px; border-radius: 20px; display: none; border: 2px solid #00ff00; z-index: 100; }
+
+.input-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+input[type="color"] { border: none; width: 40px; height: 40px; cursor: pointer; background: none; }
+#hex-input { background: rgba(255,255,255,0.1); border: 1px solid #00ffff; color: white; padding: 5px; width: 80px; border-radius: 4px; font-family: monospace; }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+    <div id="side-bar">
+        <div class="btn" style="border-color:#ff00ff; color:#ff00ff; writing-mode: vertical-rl; padding: 20px 10px;" onclick="startEditor()">STAGE MAKER</div>
+    </div>
+
+    <div id="center-content">
+        <div class="menu-title">GRAPPLE COSMOS<br><span style="font-size:20px; color:#ff0055">PURPLE REIGN EDITION</span></div>
+        <div class="menu-group" id="main-menu-btns">
+            <div class="btn" onclick="startGame('easy')">EASY (3 Levels)</div>
+            <div class="btn" onclick="startGame('medium')">MEDIUM (5 Levels)</div>
+            <div class="btn" onclick="startGame('hard')">HARD (10 Levels)</div>
+            <div class="btn sh" onclick="startGame('superHard')">SUPER HARD (15 Levels)</div>
+            <div class="btn sh" style="border-color:#ff00ff; color:#ff00ff" onclick="document.getElementById('fileInput').click()">LOAD .JSON LEVEL</div>
+            <input type="file" id="fileInput" style="display:none" accept=".json" onchange="importLevel(event)">
+            <div class="btn" style="border-color:#00ffff; color:#00ffff" onclick="toggleShop()">SHOP / CUSTOMIZE</div>
+        </div>
+
+        <div id="shop-panel">
+            <div style="color:#00ffff; font-weight:bold; margin-bottom:5px;">CUSTOMIZE</div>
+            <div style="color:white; font-size:11px;">HATS:</div>
+            <div class="shop-grid">
+                <div class="btn" style="font-size:9px" onclick="setHat('none')">None</div>
+                <div class="btn" style="font-size:9px" onclick="setHat('crown')">Crown</div>
+                <div class="btn" style="font-size:9px" onclick="setHat('tophat')">Top Hat</div>
+                <div class="btn" style="font-size:9px" onclick="setHat('fedora')">Fedora</div>
+            </div>
+            
+            <div style="color:white; font-size:11px; margin-top:10px;">ADVANCED COLOR:</div>
+            <div class="input-row">
+                <input type="color" id="color-wheel" oninput="setColor(this.value)">
+                <input type="text" id="hex-input" placeholder="#FFFFFF" maxlength="7" oninput="applyHex(this.value)">
+            </div>
+            <div class="btn" style="margin-top:10px; font-size:11px;" onclick="setRandomColor()">RANDOM COLOR</div>
+            <div class="btn" style="margin-top:15px; width:100%" onclick="toggleShop()">BACK</div>
+        </div>
+    </div>
+</div>
+
+<div id="editor-panel">
+    <div style="font-weight:bold; margin-bottom:10px; color:#ff00ff;">STAGE MAKER</div>
+    <button class="tool-btn active" onclick="setTool('point', this)">+ Grapple Point</button>
+    <button class="tool-btn" onclick="setTool('lava', this)">+ Lava Block</button>
+    <button class="tool-btn" onclick="setTool('saw', this)">+ Saw Blade</button>
+    <button class="tool-btn" onclick="setTool('spawn', this)">Set Spawn</button>
+    <button class="tool-btn" onclick="setTool('goal', this)">Set Goal</button>
+    <hr style="border:0; border-top:1px solid #333">
+    <button class="tool-btn" style="color:#00ff00; border-color:#00ff00;" onclick="exportLevel()">EXPORT AS FILE</button>
+    <button class="tool-btn" style="color:red; border-color:red;" onclick="returnToMenu()">QUIT</button>
+</div>
+
+<div id="ui">
+    <div id="level-display">Level: 1</div>
+    <div id="difficulty-tag" style="color: #00ffff; font-size: 0.8em;">Mode: EASY</div>
+    <button class="btn" style="margin-top:10px; padding: 5px; width:100%; pointer-events:auto;" onclick="returnToMenu()">QUIT</button>
+</div>
+
+<div id="win-screen">MISSION COMPLETE<br><button class="btn" onclick="returnToMenu()">MENU</button></div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let lastTime = 0, cam = { x: 0, y: 0 }, gravity = 0.6, frameCount = 0;
+let currentLevel = 0, gameWon = false, gameState = 'menu', difficulty = 'easy';
+const keys = {};
+let isRightMouseDown = false, stickColor = '#ffffff', stickHat = 'none';
+let player = { x: 100, y: 300, vx: 0, vy: 0 }, grapple = { active: false, x: 0, y: 0, length: 0 };
+
+let editorTool = 'point';
+let editLevel = { points: [], lava: [], saws: [], goal: {x: 800, y: 300}, spawn: {x: 100, y: 300} };
+
+const starLayers = [
+    Array.from({length: 50}, () => ({x: Math.random()*2000, y: Math.random()*2000, s: 1, p: 0.02})),
+    Array.from({length: 30}, () => ({x: Math.random()*2000, y: Math.random()*2000, s: 2, p: 0.05})),
+    Array.from({length: 10}, () => ({x: Math.random()*2000, y: Math.random()*2000, s: 3, p: 0.1}))
+];
+
+function gen(n, diffScale) {
+    let arr = [];
+    for(let i=0; i<n; i++) {
+        let level = { points: [], lava: [], saws: [], goal: {x: 0, y: 0}, spawn: {x: 100, y: 300} };
+        let theme = i % 4;
+        if (theme === 0) {
+            level.points = [{x: 400, y: 150}, {x: 1000, y: 100}, {x: 1600, y: 150}];
+            level.lava = [{x: 300, y: 600, w: 1500, h: 400}];
+            level.goal = {x: 2200, y: 400};
+            level.saws = [{x: 1300, y: 200, r: 50, speed: 0.02, dist: 300}];
+        } else if (theme === 1) {
+            for(let j=0; j<4; j++) level.points.push({x: 400 + j*400, y: 200 - (j%2)*150});
+            for(let j=0; j<Math.min(i+2, 8); j++) level.saws.push({x: 600 + j*300, y: 400, r: 40, speed: 0.06, dist: 250});
+            level.goal = {x: 2000, y: 200};
+        } else if (theme === 2) {
+            level.points = [{x: 400, y: 400}, {x: 300, y: 100}, {x: 600, y: -200}, {x: 900, y: -500}];
+            level.lava = [{x: -500, y: 700, w: 3000, h: 200}];
+            level.saws = [{x: 600, y: 0, r: 60, speed: 0.03, dist: 400}];
+            level.goal = {x: 1500, y: -500};
+        } else {
+            level.points = [{x: 500, y: 300}, {x: 1000, y: 300}, {x: 1500, y: 300}];
+            for(let k=0; k<3; k++) level.saws.push({x: 1800, y: 400, r: 45, speed: 0.05, dist: 100 + k*80});
+            level.goal = {x: 1800, y: 400};
+        }
+        level.goal.x += (i * 100); 
+        arr.push(level);
+    }
+    return arr;
+}
+
+let levelSets = { easy: gen(3, 0), medium: gen(5, 0.5), hard: gen(10, 1.2), superHard: gen(15, 2.5), custom: [] };
+
+function toggleShop() {
+    const main = document.getElementById('main-menu-btns');
+    const shop = document.getElementById('shop-panel');
+    shop.style.display = (shop.style.display === 'block') ? 'none' : 'block';
+    main.style.display = (shop.style.display === 'block') ? 'none' : 'flex';
+}
+
+function setColor(c) { 
+    stickColor = c; 
+    document.getElementById('color-wheel').value = c;
+    document.getElementById('hex-input').value = c.toUpperCase();
+}
+
+function applyHex(val) {
+    if(/^#[0-9A-F]{6}$/i.test(val)) {
+        stickColor = val;
+        document.getElementById('color-wheel').value = val;
+    }
+}
+
+function setRandomColor() {
+    const hex = '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
+    setColor(hex);
+}
+
+function setHat(h) { stickHat = h; }
+
+function startGame(mode) {
+    difficulty = mode; gameState = 'play'; currentLevel = 0;
+    const gMap = {easy: 0.6, medium: 0.65, hard: 0.7, superHard: 0.8, custom: 0.6};
+    gravity = gMap[mode] || 0.6;
+    document.getElementById("overlay").style.display = 'none';
+    document.getElementById("ui").style.display = 'block';
+    document.getElementById("difficulty-tag").innerText = "Mode: " + mode.toUpperCase();
+    resetPlayer();
+}
+
+function startEditor() {
+    gameState = 'editor';
+    document.getElementById("overlay").style.display = 'none';
+    document.getElementById("editor-panel").style.display = 'block';
+    cam = {x: 0, y: 0};
+}
+
+function setTool(tool, btn) {
+    editorTool = tool;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+}
+
+function exportLevel() {
+    const data = JSON.stringify(editLevel);
+    const blob = new Blob([data], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'cosmos_level.json'; a.click();
+}
+
+function importLevel(e) {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+        levelSets.custom = [JSON.parse(event.target.result)];
+        startGame('custom');
+    };
+    reader.readAsText(e.target.files[0]);
+}
+
+function returnToMenu() {
+    gameState = 'menu'; document.getElementById("overlay").style.display = 'flex';
+    document.getElementById("ui").style.display = 'none';
+    document.getElementById("editor-panel").style.display = 'none';
+    document.getElementById("win-screen").style.display = 'none';
+    gameWon = false;
+}
+
+canvas.addEventListener("mousedown", e => {
+    if (gameState === 'editor') {
+        const wx = e.clientX + cam.x; const wy = e.clientY + cam.y;
+        if (editorTool === 'point') editLevel.points.push({x: wx, y: wy});
+        if (editorTool === 'lava') editLevel.lava.push({x: wx-100, y: wy-20, w: 200, h: 40});
+        if (editorTool === 'saw') editLevel.saws.push({x: wx, y: wy, r: 40, speed: 0.05, dist: 150});
+        if (editorTool === 'spawn') { editLevel.spawn.x = wx; editLevel.spawn.y = wy; }
+        if (editorTool === 'goal') { editLevel.goal.x = wx; editLevel.goal.y = wy; }
+        return;
+    }
+    if (gameState === 'play' && e.button === 0) {
+        let lvl = levelSets[difficulty][currentLevel];
+        let closest = null, minDist = 600; 
+        lvl.points.forEach(p => {
+            let d = Math.hypot(player.x - p.x, player.y - p.y);
+            if (d < minDist) { minDist = d; closest = p; }
+        });
+        if (closest) { grapple.active = true; grapple.x = closest.x; grapple.y = closest.y; grapple.length = minDist; }
+    }
+    if (e.button === 2) isRightMouseDown = true;
+});
+
+window.addEventListener("mouseup", e => { if (e.button === 0) grapple.active = false; if (e.button === 2) isRightMouseDown = false; });
+window.addEventListener("keydown", e => { keys[e.code] = true; if(e.code==='KeyR') resetPlayer(); });
+window.addEventListener("keyup", e => keys[e.code] = false);
+
+function resetPlayer() {
+    const lvl = levelSets[difficulty][currentLevel];
+    player = { x: lvl.spawn.x, y: lvl.spawn.y, vx: 0, vy: 0 }; grapple.active = false;
+    document.getElementById("level-display").innerText = `Level: ${currentLevel + 1}`;
+}
+
+function update() {
+    if (gameState === 'editor') {
+        if (keys['KeyA']) cam.x -= 10; if (keys['KeyD']) cam.x += 10;
+        if (keys['KeyW']) cam.y -= 10; if (keys['KeyS']) cam.y += 10;
+        return;
+    }
+    if (gameState !== 'play' || gameWon) return;
+    frameCount++;
+    const lvl = levelSets[difficulty][currentLevel];
+    player.vy += gravity;
+    if (keys['KeyA']) player.vx -= 0.5; if (keys['KeyD']) player.vx += 0.5;
+    player.x += player.vx; player.y += player.vy; player.vx *= 0.98;
+
+    lvl.lava.forEach(l => { if (player.x > l.x && player.x < l.x+l.w && player.y > l.y && player.y < l.y+l.h) resetPlayer(); });
+    lvl.saws.forEach(s => {
+        let sx = s.x + Math.cos(frameCount * s.speed) * s.dist;
+        let sy = s.y + Math.sin(frameCount * s.speed) * s.dist;
+        if (Math.hypot(player.x - sx, player.y - sy) < s.r) resetPlayer();
+    });
+
+    if (Math.hypot(player.x - lvl.goal.x, player.y - lvl.goal.y) < 50) {
+        if(currentLevel >= levelSets[difficulty].length - 1) { gameWon = true; document.getElementById("win-screen").style.display = "block"; }
+        else { currentLevel++; resetPlayer(); }
+    }
+
+    if (grapple.active) {
+        let dx = player.x - grapple.x, dy = player.y - grapple.y, dist = Math.hypot(dx, dy);
+        if (dist < 10) { player.x = grapple.x; player.y = grapple.y; player.vx = 0; player.vy = 0; grapple.length = 0; }
+        else {
+            if (isRightMouseDown) { grapple.length -= 8; player.vx -= (dx/dist)*1.5; player.vy -= (dy/dist)*1.5; }
+            if (dist > grapple.length) {
+                let nx = dx/dist, ny = dy/dist;
+                player.x = grapple.x + nx*grapple.length; player.y = grapple.y + ny*grapple.length;
+                let radial = player.vx*nx + player.vy*ny; player.vx -= radial*nx; player.vy -= radial*ny;
+            }
+        }
+    }
+    if (player.y > 4000) resetPlayer();
+    cam.x += (player.x - canvas.width/2 - cam.x)*0.1; cam.y += (player.y - canvas.height/2 - cam.y)*0.1;
+}
+
+function drawStickman(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    const angle = grapple.active ? Math.atan2(grapple.y-y, grapple.x-x)-Math.PI/2 : player.vx*0.05;
+    ctx.rotate(angle);
+    
+    // Hat drawing[cite: 1]
+    ctx.fillStyle = "#cccccc"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
+    if(stickHat === 'crown') {
+        ctx.fillStyle = "gold"; ctx.beginPath(); ctx.moveTo(-10, -25); ctx.lineTo(-12, -42); ctx.lineTo(-5, -34); ctx.lineTo(0, -48); ctx.lineTo(5, -34); ctx.lineTo(12, -42); ctx.lineTo(10, -25); ctx.fill(); ctx.stroke();
+    } else if(stickHat === 'tophat') { ctx.fillRect(-12, -30, 24, 4); ctx.fillRect(-8, -52, 16, 22);
+    } else if(stickHat === 'fedora') { ctx.fillRect(-14, -30, 28, 3); ctx.beginPath(); ctx.moveTo(-9,-30); ctx.lineTo(-7,-42); ctx.lineTo(7,-42); ctx.lineTo(9,-30); ctx.fill(); }
+
+    ctx.strokeStyle = stickColor; ctx.lineWidth = 3; ctx.lineCap = "round";
+    // Head & Torso
+    ctx.beginPath(); ctx.arc(0, -22, 7, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(0, 10); ctx.stroke();
+
+    if(grapple.active) { 
+        // Tension Animation: Both arms up reaching for the line, legs slightly tucked
+        ctx.beginPath(); 
+        ctx.moveTo(0, -10); ctx.lineTo(-8, -28); // Left Arm
+        ctx.moveTo(0, -10); ctx.lineTo(8, -28);  // Right Arm
+        ctx.moveTo(0, 10); ctx.lineTo(-6, 18);   // Left Leg tucked
+        ctx.moveTo(0, 10); ctx.lineTo(6, 18);    // Right Leg tucked
+        ctx.stroke();
+    } else {
+        let lw = Math.sin(frameCount * 0.2) * 10;
+        ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(-10, 5); ctx.moveTo(0, -10); ctx.lineTo(10, 5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-5+lw, 25); ctx.moveTo(0, 10); ctx.lineTo(5-lw, 25); ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function draw() {
+    ctx.fillStyle = "#02020a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (gameState === 'menu') return;
+    ctx.save(); ctx.translate(-cam.x, -cam.y);
+    const lvl = (gameState === 'editor') ? editLevel : levelSets[difficulty][currentLevel];
+
+    starLayers.forEach(layer => {
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        layer.forEach(s => {
+            let sx = (s.x - (cam.x * layer.p)) % 2000;
+            let sy = (s.y - (cam.y * layer.p)) % 2000;
+            if (sx < 0) sx += 2000; if (sy < 0) sy += 2000;
+            ctx.fillRect(sx, sy, s.s, s.s);
+        });
+    });
+
+    lvl.lava.forEach(l => { ctx.fillStyle = "#ff4d00"; ctx.fillRect(l.x, l.y, l.w, l.h); });
+    lvl.saws.forEach(s => {
+        let sx = (gameState==='editor')? s.x : s.x + Math.cos(frameCount * s.speed) * s.dist;
+        let sy = (gameState==='editor')? s.y : s.y + Math.sin(frameCount * s.speed) * s.dist;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(frameCount*0.2);
+        ctx.fillStyle = "#888"; for(let i=0; i<8; i++){ ctx.rotate(Math.PI/4); ctx.fillRect(0, -s.r, 5, s.r*2); } ctx.restore();
+    });
+
+    ctx.strokeStyle = "#00ff00"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(lvl.goal.x, lvl.goal.y, 40, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = "#ff00ff"; lvl.points.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI*2); ctx.fill(); });
+    
+    if (gameState === 'play') {
+        if (grapple.active) { ctx.strokeStyle = "rgba(255,255,255,0.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(player.x, player.y-10); ctx.lineTo(grapple.x, grapple.y); ctx.stroke(); }
+        drawStickman(player.x, player.y);
+    } else {
+        ctx.fillStyle = "white"; ctx.fillText("EDITOR - WASD to Pan", cam.x + 20, cam.y + 30);
+        ctx.fillStyle = "gray"; ctx.fillRect(lvl.spawn.x-5, lvl.spawn.y-5, 10, 10);
+    }
+    ctx.restore();
+}
+
+function loop(t) { if(t-lastTime > 16) { lastTime=t; update(); draw(); } requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+window.addEventListener("contextmenu", e => e.preventDefault());
+</script>
+</body>
+</html>
